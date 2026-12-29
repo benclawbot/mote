@@ -8,6 +8,7 @@ import { SLOWEST, SPRINT_LIMIT, WALK_LIMIT, type Camera } from './camera.ts';
 import { called, type ActionName } from './keys.ts';
 import type { Lighting } from './lighting.ts';
 import type { Item, Section } from './panel.ts';
+import { INTEGRATED } from './integrated-profile.ts';
 import { INSIDE, SHADOWS, SPAN, type Preset, type Quality, type Settings } from './quality.ts';
 import { dateOf, type Day } from './world/day.ts';
 import { SNOW, type SnowFigures } from './world/snow.ts';
@@ -209,6 +210,8 @@ export function lightSection(light: Lighting): Section {
 export function qualitySection(settings: Settings, does: {
     size(): string; lines(): boolean; share(): void;
     bench?(): void;
+    integrated?: boolean;
+    profile?(): void;
     room?: { readonly now: number; readonly most: number; begin(times: number): void };
 }): Section {
     const { room, bench } = does, share = (name: keyof typeof SPAN, label: string, said: (q: Quality) => string, hint: string): Item =>
@@ -218,6 +221,7 @@ export function qualitySection(settings: Settings, does: {
     const gigabytes = (times: number): string => `${Number((1.5 * times).toFixed(1))} GB`;
     return {
         id: 'quality', title: 'Quality and performance', items: [
+            ...(does.profile ? [{ kind: 'button', label: does.integrated ? 'Switch to full desktop profile' : 'Switch to integrated GPU profile', act: does.profile, hint: 'Restarts with the chosen memory and rendering budget.' } as const] : []),
             {
                 kind: 'choice', label: 'Quality', options: [['automatic', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], value: () => settings.preset ?? '', said: () => (settings.preset ? '' : 'your own'),
                 set: (name) => { does.share(); settings.set(name as Preset); }, hint: 'Auto: as High, with as many lines drawn as the card manages at 60 pictures a second.',
@@ -236,17 +240,17 @@ export function qualitySection(settings: Settings, does: {
             ...(bench ? [{ kind: 'button', label: 'Run benchmark', act: bench, hint: 'Three flights in about 50 seconds, from ground level to orbit. Use the panel key to hide readouts. Results stay local unless you share them.' } as const] : []),
             {
                 kind: 'button', label: 'Reset quality',
-                act: () => { wanted = Math.min(2, room?.most ?? 2); shadowed = 'all'; does.share(); settings.reset(); },
-                hint: 'Restores High quality and 100 % resolution without touching your keys or other sections.',
+                act: () => { wanted = Math.min(does.integrated ? INTEGRATED.room : 2, room?.most ?? 2); shadowed = 'all'; does.share(); settings.reset(); },
+                hint: 'Restores the active profile defaults without changing your keys.',
                 confirm: {
                     title: 'Reset quality and performance?',
                     lead: 'This clears saved graphics quality preferences and restores:',
                     clears: [
-                        'Quality preset set to High (100 % ground detail)',
-                        'Internal resolution set to 100 % of window lines',
+                        does.integrated ? 'Ground detail set to 65 %' : 'Quality preset set to High (100 % ground detail)',
+                        does.integrated ? 'Adaptive internal resolution' : 'Internal resolution set to 100 % of window lines',
                         'All terrain shadows turned on',
                         'Smooth over time (anti-aliasing and upscaling) turned on',
-                        'Room on the card selector returned to 3 GB',
+                        does.integrated ? 'Room on the card selector returned to approximately 0.75 GB' : 'Room on the card selector returned to 3 GB',
                     ],
                     keeps: 'Your remapped keys, mouse settings, flight mode and camera position stay untouched.',
                     action: 'Reset quality',
@@ -254,8 +258,8 @@ export function qualitySection(settings: Settings, does: {
             },
             ...(room ? [
                 {
-                    kind: 'choice', label: 'Room on the card', options: [1, 2, 3, 4].filter((n) => n <= room.most).map((n) => [String(n), gigabytes(n)] as const), value: () => String(wanted), set: (v: string) => { wanted = Number(v); },
-                    said: () => ([1, 2, 3, 4].includes(room.now) ? '' : gigabytes(room.now)), hint: 'For the ground. More holds more of it at full detail. A new start is needed for it.',
+                    kind: 'choice', label: 'Room on the card', options: [0.1, 0.25, 0.5, 0.75, 1, 2, 3, 4].filter((n) => n <= room.most).map((n) => [String(n), gigabytes(n)] as const), value: () => String(wanted), set: (v: string) => { wanted = Number(v); },
+                    said: () => ([0.1, 0.25, 0.5, 0.75, 1, 2, 3, 4].includes(room.now) ? '' : gigabytes(room.now)), hint: 'For the ground. More holds more of it at full detail. A new start is needed for it.',
                 } as const,
                 { kind: 'button', label: 'Start again with that much room', act: () => room.begin(wanted), when: () => wanted !== room.now } as const,
             ] : []),

@@ -44,22 +44,32 @@ export class Settings {
     onChange: (() => void) | null = null;
 
     private readonly kept: Kept;
+    private drawer: 'quality' | 'integratedQuality' = 'quality';
+    private default: Quality = USUAL;
 
     /** `usual`: whatever was kept, it begins with the usual ones. */
     constructor(kept: Kept, usual = false) { this.kept = kept; this.now = usual ? USUAL : readQuality(kept.get('quality')); }
+
+    /** Keep desktop and integrated choices independent. */
+    useIntegratedDefaults(defaults: Quality, recover = false): void {
+        this.drawer = 'integratedQuality';
+        this.default = defaults;
+        const stored = this.kept.get(this.drawer);
+        this.now = recover || stored === undefined ? { ...defaults } : readQuality(stored);
+    }
 
     /** The set this is, if it is one. */
     get preset(): Preset | undefined { return NAMES.find((name) => PARTS.every((part) => PRESETS[name][part] === this.now[part])); }
 
     set(wanted: Preset | Partial<Quality>): void {
         this.now = typeof wanted === 'string' ? readQuality(wanted) : readQuality({ ...this.now, ...wanted });
-        this.kept.set('quality', this.preset ?? this.now);
+        this.kept.set(this.drawer, this.preset ?? this.now);
         this.onChange?.();
     }
 
     reset(): void {
-        this.now = USUAL;
-        this.kept.set('quality', undefined);
+        this.now = { ...this.default };
+        this.kept.set(this.drawer, undefined);
         this.onChange?.();
     }
 }

@@ -18,6 +18,6 @@ export const failed = kept.get('starting') === true;
 export const settings = new Settings(kept, failed);
 // The second time in a row they are let go: whichever was too much would be too much for ever, and every other start failed. Not the first time, for a second page
 // that opens while the first one still starts looks the same.
-if (failed && kept.get('fell') === true) for (const name of ['quality', 'light', 'room', 'fell'] as const) kept.set(name, undefined);
+if (failed && kept.get('fell') === true) for (const name of ['quality', 'integratedQuality', 'light', 'room', 'integratedRoom', 'fell'] as const) kept.set(name, undefined);
 else if (failed) kept.set('fell', true);
 export const keepFlight = (camera: Camera): void => kept.set('flight', camera.habits);

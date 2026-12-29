@@ -1,3 +1,4 @@
+import { integratedSelected } from '../integrated-profile.ts';
 /**
  * WHY: one place that asks the browser for the graphics card, says in plain words what is missing, and
  * makes sure no GPU error stays hidden. WebGPU reports most mistakes only as events nobody sees.
@@ -77,6 +78,7 @@ export interface Gpu {
     readonly hint: string;
     /** Every error the card or browser has reported, oldest first. */
     readonly errors: string[];
+    readonly integratedProfile?: boolean;
     /** Give the pipelines needed during initial ground creation priority. */
     readonly whose?: 'build';
 }
@@ -147,5 +149,6 @@ export async function openGpu(onError: (message: string) => void): Promise<Gpu> 
         atomics64,
         hint: slowCardHint(maker, windows, adapter.features.has(ATOMICS64)),
         errors,
+        integratedProfile: integratedSelected(new URLSearchParams(globalThis.location?.search).get('profile'), maxBufferGb),
     };
 }

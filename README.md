@@ -292,3 +292,11 @@ notices are in [src/gpu/LICENSE-pmndrs-upscaler.txt](src/gpu/LICENSE-pmndrs-upsc
 
 Ideas borrowed, with thanks: thinning pages of splats to the density of pixels (Dreams, Media Molecule, 2015), sliding
 between a parent and its children (Hierarchical 3D Gaussians, 2024), and nearest-wins 64-bit writes (Nanite).
+
+## Experimental integrated-GPU profile (this fork)
+
+Use `?profile=integrated` for a smaller terrain pool, bounded background
+generation, 1080p output cap and adaptive internal resolution. The original
+full desktop profile remains available with `?profile=desktop`.
+See [the resource budgets, usage and verification limitations](docs/integrated-graphics.md).
+This is an experiment and still requires compatible WebGPU features.

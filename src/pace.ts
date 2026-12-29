@@ -14,7 +14,13 @@ const WRONG = 1800, LONGEST = 14400;                // frames within which more 
 export const STEPS = [1, 0.85, 0.77, 2 / 3, 0.58, 0.5] as const;
 
 export class Pace {
-    private at = 0;
+    private at: number;
+    private readonly highest: number;
+
+    constructor(start = 0, highest = 0) {
+        this.highest = Math.max(0, Math.min(STEPS.length - 1, Math.trunc(highest)));
+        this.at = Math.max(this.highest, Math.min(STEPS.length - 1, Math.trunc(start)));
+    }
     private mean = 0;
     private rest = REST;
     private late = 0;
@@ -32,7 +38,7 @@ export class Pace {
         this.mean += (ms - this.mean) * FOLLOW;
         this.late = this.mean > AIM ? this.late + 1 : 0;
         // As if all of it grew with the pixels: some does not, so more lines never take longer than reckoned.
-        const more = STEPS[this.at - 1];
+        const more = this.at > this.highest ? STEPS[this.at - 1] : undefined;
         this.easy = more && this.mean * (more / this.share) ** 2 < AIM * ROOM ? this.easy + 1 : 0;
         if (this.late > LATE && this.at < STEPS.length - 1) {
             if (this.sinceMore < WRONG) this.patience = Math.min(LONGEST, this.patience * 3);

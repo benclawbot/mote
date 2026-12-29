@@ -3,7 +3,8 @@
  * What the panel shows of all that, and what `window.mote` can turn, is handed to the page from here.
  */
 import { FLIGHT_SPEED, type Camera, type Vec3 } from './camera.ts';
-import type { Gpu } from './gpu/device.ts';
+import { NoGpu, type Gpu } from './gpu/device.ts';
+import { INTEGRATED, profileRoom } from './integrated-profile.ts';
 import type { Renderer } from './gpu/frame.ts';
 import { Governor } from './gpu/governor.ts';
 import { count, millions } from './panel.ts';
@@ -30,8 +31,12 @@ const DRAG = 0.008;                         // hours for each pixel of mouse tra
 export async function ground(gpu: Gpu, renderer: Renderer, camera: Camera, list: () => void): Promise<Stage> {
     const { look } = renderer;
     // The store's size is a setting: more room on the card, more ground held at full detail. A buffer may be 2 GB at most.
-    const largest = largestRoom(gpu.device.limits);
-    const share = Math.min(Math.max(number('room', failed ? ROOM_SHARE : within(kept.get('room'), 0.5, 4.2, ROOM_SHARE)), LEAST_ROOM), largest);
+    const integrated = gpu.integratedProfile === true;
+    const largest = Math.min(largestRoom(gpu.device.limits), integrated ? INTEGRATED.maxRoom : Infinity);
+    if (integrated) renderer.share = INTEGRATED.families / MOST_FAMILIES;
+    const initialRoom = integrated ? (failed ? INTEGRATED.room : within(kept.get('integratedRoom'), LEAST_ROOM, INTEGRATED.maxRoom, INTEGRATED.room)) : failed ? ROOM_SHARE : within(kept.get('room'), 0.5, 4.2, ROOM_SHARE);
+    const share = profileRoom(number('room', initialRoom), largest, integrated);
+    if (share < LEAST_ROOM) throw new NoGpu('This adapter cannot hold the minimum terrain buffers.', true);
     // All programs are asked for in one breath, those the ground is made by before all others: as soon as they are there the first ground is
     // begun, and the rest is compiled beside it. Room for the charts is asked for after the ground's, in `lay`: the check that the card has
     // enough for the store must not see them.
@@ -167,20 +172,23 @@ export async function ground(gpu: Gpu, renderer: Renderer, camera: Camera, list:
     visit(options.get('view') ?? undefined);
     /** The page starts again with another store for the ground. `keep`: on the next visits too, and not only at this address. */
     const again = (times: number, keep: boolean): void => {
-        if (keep) kept.set('room', times);
+        const drawer = integrated ? 'integratedRoom' : 'room';
+        if (keep) kept.set(drawer, times);
         const address = new URL(location.href);
         // In a browser that keeps nothing the address says it.
-        if (keep && kept.get('room') === times) address.searchParams.delete('room'); else address.searchParams.set('room', String(times));
+        if (keep && kept.get(drawer) === times) address.searchParams.delete('room'); else address.searchParams.set('room', String(times));
         if (address.href === location.href) location.reload(); else location.href = address.href;
     };
     // Paces the making of ground: see governor.ts. `mote.govern(false)` lets it rest, to see what it does.
-    const governor = new Governor(MOST_FAMILIES);
+    const workLimit = integrated ? INTEGRATED.families : MOST_FAMILIES;
+    const governor = new Governor(workLimit);
+    if (integrated) { governor.seenMs = INTEGRATED.makingMs; governor.perFamily = 0.02; renderer.share = workLimit / MOST_FAMILIES; }
     let governed = true;
     renderer.timer.onWhole = (ms) => {
         // Each pass is timed only while the readouts are shown, or for the first ground made in view. What was measured last says nothing of the ground made since.
         const making = renderer.watch ? renderer.timer.mean.get('build') : undefined;
-        if (governed) governor.hear(ms, MOST_FAMILIES, scene.stats.waiting > 0, renderer.drawn.late / Math.max(1, renderer.drawn.pages), making);
-        renderer.share = governed ? governor.families / MOST_FAMILIES : 1;
+        if (governed) governor.hear(ms, workLimit, scene.stats.waiting > 0, renderer.drawn.late / Math.max(1, renderer.drawn.pages), making);
+        renderer.share = governed ? governor.families / MOST_FAMILIES : workLimit / MOST_FAMILIES;
         whole = Math.max(whole, ms);
         last = ms;
     };

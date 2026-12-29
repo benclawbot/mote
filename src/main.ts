@@ -16,6 +16,7 @@ import { Keys, hearLayout, learn, learned, recall } from './keys.ts';
 import { leversOf } from './levers.ts';
 import { Lighting } from './lighting.ts';
 import { Loading } from './loading.ts';
+import { INTEGRATED, outputSize } from './integrated-profile.ts';
 import { Pace } from './pace.ts';
 import { Panel, showTrouble } from './panel.ts';
 import { lookOf } from './quality.ts';
@@ -77,6 +78,9 @@ async function start(loading: Loading): Promise<void> {
     };
     configure();
 
+    const integrated = gpu.integratedProfile === true;
+    if (integrated) settings.useIntegratedDefaults(INTEGRATED.quality, failed);
+    const runner = () => integrated ? new Pace(INTEGRATED.startStep, INTEGRATED.highestStep) : new Pace();
     const renderer = new Renderer(gpu, format);
     const { look } = renderer;
     Object.assign(look, lookOf(settings.now));
@@ -92,14 +96,14 @@ async function start(loading: Loading): Promise<void> {
     // With no height override, the quality setting controls resolution.
     // High draws at native resolution, including on 4K displays.
     let lines = options.has('height') ? Math.round(number('height', 0)) : 0;
-    let pace = new Pace();
+    let pace = runner();
     // In the screen's own pixels. A size of the page times its scale is a rounding off at 125 or 150 %, and a window moved to a screen of another scale never heard of it.
     let shown: readonly [number, number] = [canvas.clientWidth * (window.devicePixelRatio || 1), canvas.clientHeight * (window.devicePixelRatio || 1)];
     // When the picture is to be made to fit, or null. A new size empties the canvas: done where the browser tells of it, which is after the frame was drawn, the window was black as long
     // as its edge was dragged. So it is done right before a frame. And while it goes on changing, the old picture is stretched until it rests: all that is of the picture's size is made anew.
     let due: number | null = null, changed = -Infinity;
     const fit = (): void => {
-        const [width, height] = shown.map((v) => Math.max(8, Math.round(v))) as [number, number];
+        const [width, height] = outputSize(shown[0], shown[1], integrated);
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
         const drawn = Math.max(8, lines > 0 ? Math.min(lines, canvas.height) : Math.round(canvas.height * (settings.now.inside || pace.share)));
@@ -151,6 +155,8 @@ async function start(loading: Loading): Promise<void> {
             lines: () => lines > 0,
             share: () => { lines = 0; },
             room: stage.room,
+            integrated,
+            profile: () => { const address = new URL(location.href); address.searchParams.set('profile', integrated ? 'desktop' : 'integrated'); address.searchParams.delete('room'); address.searchParams.delete('height'); location.href = address.href; },
             ...(benchDialog ? { bench: () => { camera.releaseKeys(); void benchDialog.openAndRun(); } } : {}),
         }),
         handsSection(camera, { list: listed, keep: () => keepFlight(camera) }),
@@ -160,7 +166,7 @@ async function start(loading: Loading): Promise<void> {
     window.removeEventListener('keydown', keep);
     for (const code of early) panel.press(code);
     keys.onChange = () => { kept.set('keys', keys.kept()); named(); };
-    const note = failed ? 'The last start did not come to its end, so this one began with the usual settings.' : gpu.hint;
+    const note = integrated ? 'Integrated GPU profile: adaptive resolution, limited terrain memory and background work; original shadows and smoothing.' : failed ? 'The last start did not come to its end, so this one began with the usual settings.' : gpu.hint;
     panel.note(note, failed);
 
     let before = settings.now;
@@ -168,7 +174,7 @@ async function start(loading: Loading): Promise<void> {
         const { now } = settings, was = lookOf(before);
         // Only what this change is about: the rest may have been turned with a lever since.
         for (const [name, value] of Object.entries(lookOf(now))) if (was[name as keyof typeof was] !== value) Object.assign(look, { [name]: value });
-        if (now.inside !== before.inside) { lines = 0; pace = new Pace(); }
+        if (now.inside !== before.inside) { lines = 0; pace = runner(); }
         before = now;
         fit();
     };
